@@ -23,6 +23,7 @@ struct PracticeApp: App {
             TabView {
                 NavigationStack { Dashboard() }.tabItem { Label("Today", systemImage: "sun.max.fill") }
                 NavigationStack { LibraryView() }.tabItem { Label("Practice", systemImage: "square.grid.2x2.fill") }
+                NavigationStack { PlanView() }.tabItem { Label("Plan", systemImage: "calendar") }
                 NavigationStack { Review() }.tabItem { Label("Review", systemImage: "bookmark.fill") }
                 NavigationStack { Stats() }.tabItem { Label("Progress", systemImage: "chart.bar.fill") }
             }.environmentObject(store).tint(.indigo)
@@ -62,6 +63,10 @@ struct Dashboard: View {
                     }.frame(width: 76, height: 76)
                 }.padding(24).foregroundColor(.white)
                     .background(LinearGradient(colors: [.indigo, Color(red: 0.09, green: 0.12, blue: 0.32)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
+                NavigationLink { PlanView() } label: {
+                    Label("30-day plan · Target 80–85", systemImage: "calendar")
+                        .font(.headline).padding(.horizontal, 6)
+                }
                 NavigationLink { MockIntro() } label: {
                     HStack {
                         Image(systemName: "timer").font(.title)
@@ -117,7 +122,15 @@ struct LibraryView: View {
                         NavigationLink {
                             List {
                                 NavigationLink("Practice all in random order") { Round(items: set.shuffled()) }
-                                Rows(items: set)
+                                ForEach(0..<4, id: \.self) { level in
+                                    let group = set.filter { $0.stage == level }
+                                    if !group.isEmpty {
+                                        Section(stages[level]) {
+                                            NavigationLink("Start level (\(group.count))") { Round(items: group.shuffled()) }
+                                            Rows(items: group)
+                                        }
+                                    }
+                                }
                             }.navigationTitle(format.rawValue)
                         } label: {
                             Label(format.rawValue, systemImage: section.icon)
@@ -281,6 +294,7 @@ struct Round: View {
     @Environment(\.dismiss) var dismiss
     @State var items: [Exercise]
     var timed = false
+    var studyDay: Int? = nil
     @State private var index = 0
     @State private var results: [Attempt] = []
     @State private var deadline: Date?
@@ -304,6 +318,11 @@ struct Round: View {
                     let row = Attempt(exercise: item.id, skill: item.format.skill, passed: passed, manual: item.format.manual)
                     results.append(row)
                     store.log.history.append(row)
+                    if let day = studyDay, results.count == items.count {
+                        var days = store.log.completedDays ?? []
+                        days.insert(day)
+                        store.log.completedDays = days
+                    }
                 }, advance: { index += 1 }).id(index)
             } else {
                 List {
@@ -353,6 +372,7 @@ struct ExerciseScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     Label(e.format.rawValue, systemImage: e.format.skill.icon).font(.title2.bold()).foregroundColor(e.format.skill.tint)
+                    Text(stages[e.stage]).font(.caption.bold()).foregroundColor(.secondary)
                     Text(e.question?.prompt ?? e.format.instruction).font(.headline)
                     if e.format.plays {
                         Button { voice.listen(e.text, rate: store.log.rate) } label: {
@@ -429,6 +449,9 @@ struct ExerciseScreen: View {
             if let q = e.question { Text("Answer: " + q.choices[q.answer]).bold() }
             if e.format == .order { Text(e.parts.joined(separator: " ")) }
             Text(e.guide)
+            if let i = e.topicNumber {
+                Link("Background · " + themes[i % 6], destination: URL(string: references[i % 6])!)
+            }
         }.padding().frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.indigo.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
     }

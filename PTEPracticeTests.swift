@@ -9,7 +9,7 @@ final class PTEPracticeTests: XCTestCase {
     }
 
     func testQuestionsHaveValidAnswersAndFeedback() {
-        for question in bank {
+        for question in exercises.compactMap(\.question) {
             XCTAssertTrue(question.choices.indices.contains(question.answer), question.prompt)
             XCTAssertEqual(question.choices.count, 4)
             XCTAssertEqual(Set(question.choices).count, 4)
@@ -21,12 +21,41 @@ final class PTEPracticeTests: XCTestCase {
 
     func testCatalog() {
         XCTAssertEqual(Set(exercises.map(\.id)).count, exercises.count)
-        XCTAssertEqual(exercises.filter { $0.question != nil }.count, bank.count)
+        XCTAssertEqual(exercises.filter { $0.question != nil && $0.stage == 0 }.count, bank.count)
         for item in exercises {
             XCTAssertFalse(item.text.isEmpty)
             XCTAssertFalse(item.guide.isEmpty)
             if item.format == .order { XCTAssertEqual(item.parts.count, 4) }
         }
+    }
+
+    func testStudyPlan() {
+        XCTAssertEqual(StudyDay.tips.count, 30)
+        XCTAssertEqual(topics.count, 18)
+        XCTAssertEqual(exercises.count, 156)
+        let catalog = Set(exercises.map(\.id))
+        var coverage = Set<String>()
+        for n in 1...30 {
+            let day = StudyDay(id: n)
+            let set = day.session(Journal())
+            let ids = Set(set.map(\.id))
+            XCTAssertEqual(ids.count, set.count)
+            XCTAssertTrue(ids.isSubset(of: catalog))
+            XCTAssertFalse(day.tip.isEmpty)
+            XCTAssertFalse(set.isEmpty)
+            XCTAssertTrue(set.allSatisfy { $0.stage <= day.stage })
+            if day.mock { XCTAssertEqual(set.map(\.format), Format.allCases) }
+            coverage.formUnion(ids)
+        }
+        XCTAssertTrue(Set(topics.flatMap(\.items).map(\.id)).isSubset(of: coverage))
+    }
+
+    func testLegacyProgressAndReviewDay() throws {
+        let old = Data(#"{"history":[],"saved":[],"goal":10,"rate":0.48}"#.utf8)
+        var log = try JSONDecoder().decode(Journal.self, from: old)
+        XCTAssertNil(log.completedDays)
+        log.history.append(Attempt(exercise: "sample-1", skill: .reading, passed: false, manual: false))
+        XCTAssertEqual(StudyDay(id: 29).session(log).first?.id, "sample-1")
     }
 
     func testMiniMock() {
