@@ -27,8 +27,13 @@ for page in "${pages[@]}"; do
     sleep 0.2
   done
   [[ -e "$marker" ]] || { echo "::error::No ready signal for $page"; exit 1; }
-  sleep 2
-  sim io "$DEVICE_ID" screenshot --type=png "$file"
+  for delay in 3 4 6; do
+    sleep "$delay"
+    sim io "$DEVICE_ID" screenshot --type=png "$file"
+    if swift Scripts/check-frame.swift "$file"; then break; fi
+    echo "Retrying blank frame for $page"
+    rm -f "$file"
+  done
   test -s "$file"
 done
 echo "Captured $n screens on $DEVICE_ID" >> "$GITHUB_STEP_SUMMARY"
