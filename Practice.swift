@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import CoreText
 
 final class ProgressStore: ObservableObject {
     @Published var log: Journal {
@@ -18,83 +19,28 @@ final class ProgressStore: ObservableObject {
 @main
 struct PracticeApp: App {
     @StateObject private var store = ProgressStore()
-    var body: some Scene {
-        WindowGroup {
-            TabView {
-                NavigationStack { Dashboard() }.tabItem { Label("Today", systemImage: "sun.max.fill") }
-                NavigationStack { LibraryView() }.tabItem { Label("Practice", systemImage: "square.grid.2x2.fill") }
-                NavigationStack { PlanView() }.tabItem { Label("Plan", systemImage: "calendar") }
-                NavigationStack { Review() }.tabItem { Label("Review", systemImage: "bookmark.fill") }
-                NavigationStack { Stats() }.tabItem { Label("Progress", systemImage: "chart.bar.fill") }
-            }.environmentObject(store).tint(.indigo)
+    init() {
+        if let url = Bundle.main.url(forResource: "Anton-Regular", withExtension: "ttf") {
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
+        UINavigationBar.appearance().largeTitleTextAttributes = [.font: UIFont(name: "Anton-Regular", size: 30) ?? UIFont.boldSystemFont(ofSize: 30)]
+        UICollectionView.appearance().backgroundColor = .clear
+    }
+    var body: some Scene {
+        WindowGroup { StudyShell().environmentObject(store) }
     }
 }
 
 extension Skill {
     var tint: Color {
         switch self {
-        case .speaking: return .indigo
-        case .writing: return .orange
-        case .reading: return .teal
-        case .listening: return .pink
+        case .speaking: return .sky
+        case .writing: return .lime
+        case .reading: return .lemon
+        case .listening: return .rose
         }
     }
     var items: [Exercise] { exercises.filter { $0.format.skill == self } }
-}
-
-struct Dashboard: View {
-    @EnvironmentObject var store: ProgressStore
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("DAILY GOAL").font(.caption.bold()).tracking(2)
-                        Text("\(store.log.today) of \(store.log.goal)").font(.largeTitle.bold())
-                        Text("exercises completed").font(.subheadline)
-                    }
-                    Spacer()
-                    ZStack {
-                        Circle().stroke(.white.opacity(0.2), lineWidth: 8)
-                        Circle().trim(from: 0, to: min(1, CGFloat(store.log.today) / CGFloat(store.log.goal)))
-                            .stroke(.mint, style: StrokeStyle(lineWidth: 8, lineCap: .round)).rotationEffect(.degrees(-90))
-                        Image(systemName: "bolt.fill").font(.title)
-                    }.frame(width: 76, height: 76)
-                }.padding(24).foregroundColor(.white)
-                    .background(LinearGradient(colors: [.indigo, Color(red: 0.09, green: 0.12, blue: 0.32)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
-                NavigationLink { PlanView() } label: {
-                    Label("30-day plan · Target 80–85", systemImage: "calendar")
-                        .font(.headline).padding(.horizontal, 6)
-                }
-                NavigationLink { MockIntro() } label: {
-                    HStack {
-                        Image(systemName: "timer").font(.title)
-                        VStack(alignment: .leading) {
-                            Text("Timed mini mock").font(.headline)
-                            Text("11 exercises • 40 minutes").font(.subheadline)
-                        }
-                        Spacer()
-                        Image(systemName: "arrow.right.circle.fill").font(.title)
-                    }.padding().background(.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 18))
-                }
-                Text("Train a skill").font(.title2.bold())
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140))], spacing: 14) {
-                    ForEach(Skill.allCases) { skill in
-                        NavigationLink { LibraryView(skill: skill) } label: {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Image(systemName: skill.icon).foregroundColor(skill.tint).font(.title2)
-                                Text(skill.rawValue).font(.headline)
-                                Text("\(skill.items.count) exercises").font(.caption).foregroundColor(.secondary)
-                            }.frame(maxWidth: .infinity, alignment: .leading).padding()
-                                .background(skill.tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 18))
-                        }.buttonStyle(.plain)
-                    }
-                }
-                Text("Independent PTE Academic practice. Results reflect practice responses only.").font(.footnote).foregroundColor(.secondary)
-            }.padding()
-        }.navigationTitle("PTE Practice")
-    }
 }
 
 struct MockIntro: View {
@@ -105,8 +51,8 @@ struct MockIntro: View {
                 Text("Use headphones and allow microphone access for speaking. You can also speak aloud and self-review without recording.")
                 Text("This shortened practice round uses its own timing and is not a full exam simulation.")
             }
-            NavigationLink("Start timed practice") { Round(items: miniMock(), timed: true) }
-        }.navigationTitle("Mini mock")
+            NavigationLink("Start timed practice") { Round(items: miniMock(), timed: true) }.buttonStyle(ActionStyle())
+        }.forestList().navigationTitle("Mini mock")
     }
 }
 
@@ -131,14 +77,14 @@ struct LibraryView: View {
                                         }
                                     }
                                 }
-                            }.navigationTitle(format.rawValue)
+                            }.forestList().navigationTitle(format.rawValue)
                         } label: {
                             Label(format.rawValue, systemImage: section.icon)
                         }
                     }
                 }
             }
-        }.navigationTitle(skill?.rawValue ?? "Practice").searchable(text: $query, prompt: "Find a task type")
+        }.forestList().navigationTitle(skill?.rawValue ?? "Practice").searchable(text: $query, prompt: "Find a task type")
     }
 }
 
@@ -154,7 +100,7 @@ struct Rows: View {
                         .foregroundColor(.secondary).lineLimit(2)
                 }
             }.swipeActions {
-                Button(store.log.saved.contains(e.id) ? "Unsave" : "Save") { store.bookmark(e.id) }.tint(.indigo)
+                Button(store.log.saved.contains(e.id) ? "Unsave" : "Save") { store.bookmark(e.id) }.tint(.lime)
             }
         }
     }
@@ -162,7 +108,7 @@ struct Rows: View {
 
 struct Review: View {
     @EnvironmentObject var store: ProgressStore
-    @State private var saved = false
+    @State var saved = false
     var body: some View {
         let ids = saved ? store.log.saved : store.log.review
         let set = exercises.filter { ids.contains($0.id) }
@@ -177,14 +123,25 @@ struct Review: View {
                 NavigationLink("Practice all (\(set.count))") { Round(items: set) }
                 Rows(items: set)
             }
-        }.navigationTitle("Review")
+        }.forestList().navigationTitle("Review")
     }
 }
 
 struct Stats: View {
     @EnvironmentObject var store: ProgressStore
+    @AppStorage("displayName") var name = ""
     var body: some View {
         List {
+            Section {
+                HStack {
+                    Disc(symbol: "person.fill", color: .lilac)
+                    VStack(alignment: .leading) {
+                        TextField("Your name", text: $name).font(.custom("Anton-Regular", size: 22))
+                        Text("PTE Academic · Target 80–85").font(.caption)
+                    }
+                }
+                LabeledContent("Study streak", value: "\(store.log.streak(at: Date())) days")
+            }.listRowBackground(Color.panel)
             Section("All practice") {
                 LabeledContent("Exercises attempted", value: "\(store.log.history.count)")
                 LabeledContent("Automatic accuracy", value: Journal.accuracy(store.log.history))
@@ -211,7 +168,7 @@ struct Stats: View {
                     }
                 }
             }
-        }.navigationTitle("Progress")
+        }.forestList().navigationTitle("Profile")
     }
 }
 
@@ -340,6 +297,7 @@ struct Round: View {
                 }
             }
         }
+        .background(Color.forest.ignoresSafeArea())
         .navigationTitle(timed ? "Mini mock" : "Practice").navigationBarTitleDisplayMode(.inline)
         .task {
             guard timed else { return }
@@ -408,7 +366,7 @@ struct ExerciseScreen: View {
                         Text(q.choices[i]).multilineTextAlignment(.leading)
                         Spacer()
                     }.padding(.vertical, 6)
-                }.tint(revealed && i == q.answer ? Color.green : Color.indigo)
+                }.tint(revealed && i == q.answer ? Color.green : Color.lime)
             }
         } else if e.format == .order {
             ForEach(order + shuffled.filter { !order.contains($0) }, id: \.self) { i in
@@ -453,7 +411,7 @@ struct ExerciseScreen: View {
                 Link("Background · " + themes[i % 6], destination: URL(string: references[i % 6])!)
             }
         }.padding().frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.indigo.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
+            .background(Color.lime.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
     }
 
     var incomplete: Bool {
@@ -471,11 +429,11 @@ struct ExerciseScreen: View {
 
     @ViewBuilder var controls: some View {
         if passed != nil {
-            Button("Continue", action: advance).buttonStyle(.borderedProminent)
+            Button("Continue", action: advance).buttonStyle(ActionStyle())
         } else if revealed {
             HStack {
                 Button("Needs practice") { finish(false) }
-                Button("Satisfied") { finish(true) }.buttonStyle(.borderedProminent)
+                Button("Satisfied") { finish(true) }.buttonStyle(ActionStyle())
             }
         } else {
             Button(e.format.manual ? "Show review guide" : "Check answer") {
@@ -484,7 +442,7 @@ struct ExerciseScreen: View {
                 if let q = e.question { finish(selection == q.answer) }
                 else if e.format == .order { finish(order == Array(e.parts.indices)) }
                 else if e.format == .dictation { finish(e.matches(response)) }
-            }.buttonStyle(.borderedProminent).disabled(incomplete)
+            }.buttonStyle(ActionStyle()).disabled(incomplete)
         }
     }
 }

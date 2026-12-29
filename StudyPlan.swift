@@ -103,7 +103,7 @@ struct PlanView: View {
                     }
                 }
             }
-        }.navigationTitle("Study plan")
+        }.forestList().navigationTitle("Study plan")
     }
 }
 
@@ -122,7 +122,7 @@ struct DayView: View {
                 }
                 NavigationLink(day.mock ? "Start 40-minute mini mock" : "Start daily set") {
                     Round(items: set, timed: day.mock, studyDay: day.id)
-                }
+                }.buttonStyle(ActionStyle())
                 if store.log.completedDays?.contains(day.id) == true { Label("Completed", systemImage: "checkmark.circle.fill") }
             }
             Section("Today’s exercises") {
@@ -134,6 +134,6 @@ struct DayView: View {
                     Link("Background reading · \(themes[i % 6])", destination: URL(string: references[i % 6])!)
                 }
             }
-        }.navigationTitle("Day \(day.id)")
+        }.forestList().navigationTitle("Day \(day.id)")
     }
 }

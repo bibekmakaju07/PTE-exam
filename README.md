@@ -25,3 +25,7 @@ The iOS workflow builds for an available iPhone simulator and runs hosted tests.
 ## Manual checks
 
 Try a spoken response with microphone access granted and denied. Replay a recording before continuing. Check the listening transcript after submission. Save a question and relaunch. Miss an item, retry correctly and confirm it leaves Review. Background a timed session and verify the remaining time.
+
+## Interface
+
+Adapted from the [Cookd case study](https://www.behance.net/gallery/259010263/Cookd-UXUI-Case-Study-for-an-Exam-Prep-App) for PTE practice. Anton is bundled under the SIL Open Font License (OFL.txt). Home shows a Monday-first activity strip, optional exam countdown and the first unfinished plan day. Skills filters by unique exercises explored. Practice holds the mock library and the 30-day plan. Review holds retries and saved exercises. Profile includes local preferences.

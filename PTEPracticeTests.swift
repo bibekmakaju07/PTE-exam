@@ -29,6 +29,24 @@ final class PTEPracticeTests: XCTestCase {
         }
     }
 
+    func testHomeProgress() {
+        var log = Journal()
+        XCTAssertEqual(log.nextDay, 1)
+        log.completedDays = [1, 3]
+        XCTAssertEqual(log.nextDay, 2)
+        log.completedDays = Set(1...30)
+        XCTAssertNil(log.nextDay)
+        let now = Date()
+        let calendar = Calendar.current
+        for offset in [0, 0, -1, -3] {
+            var row = Attempt(exercise: "sample-0", skill: .reading, passed: true, manual: false)
+            row.date = calendar.date(byAdding: .day, value: offset, to: now)!
+            log.history.append(row)
+        }
+        XCTAssertEqual(log.streak(at: now), 2)
+        XCTAssertEqual(log.explored(exercises), 1)
+    }
+
     func testStudyPlan() {
         XCTAssertEqual(StudyDay.tips.count, 30)
         XCTAssertEqual(topics.count, 18)
