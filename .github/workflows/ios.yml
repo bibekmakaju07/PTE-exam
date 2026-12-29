@@ -1,0 +1,55 @@
+name: iOS build and test
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select an installed iPhone
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json, os
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "devices.json")) as f:
+              devices = json.load(f)["devices"]
+          phones = [(tuple(map(int, runtime.split("iOS-")[-1].split("-"))), d["udid"])
+                    for runtime, entries in devices.items() if ".iOS-" in runtime
+                    for d in entries if d["name"].startswith("iPhone")]
+          if not phones:
+              raise SystemExit("No iPhone simulator available")
+          print("DEVICE_ID=" + max(phones)[1])
+          PY
+      - name: Build application and tests
+        run: |
+          xcodebuild build-for-testing -project PTEPractice.xcodeproj -scheme PTEPractice \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" -derivedDataPath DerivedData
+      - name: Run hosted unit tests
+        run: |
+          xcodebuild test-without-building -project PTEPractice.xcodeproj -scheme PTEPractice \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" -derivedDataPath DerivedData \
+            -resultBundlePath Tests.xcresult
+      - name: Save Xcode test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-results
+          path: Tests.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
