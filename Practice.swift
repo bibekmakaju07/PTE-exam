@@ -60,7 +60,7 @@ struct Quiz: View {
     @State var items: [Question]
     @State private var index = 0
     @State private var selected: Int?
-    @State private var missed: [Question] = []
+    @State private var score = PracticeScore()
     @State private var speaker = AVSpeechSynthesizer()
 
     var body: some View {
@@ -96,11 +96,11 @@ struct Quiz: View {
                 } else {
                     Image(systemName: "flag.checkered").font(.largeTitle).foregroundColor(.indigo)
                     Text("Session complete").font(.title.bold())
-                    Text("\(items.count - missed.count) of \(items.count) correct").font(.title2)
-                    if !missed.isEmpty {
-                        Button("Retry missed questions (\(missed.count))") {
-                            items = missed.shuffled()
-                            missed = []
+                    Text("\(score.correct) of \(items.count) correct").font(.title2)
+                    if !score.missed.isEmpty {
+                        Button("Retry missed questions (\(score.missed.count))") {
+                            items = score.missed.shuffled()
+                            score = PracticeScore()
                             index = 0
                         }.buttonStyle(.borderedProminent)
                     }
@@ -132,7 +132,8 @@ struct Quiz: View {
             guard selected == nil else { return }
             selected = i
             attempts += 1
-            if i == q.answer { correct += 1 } else { missed.append(q) }
+            score.record(i, for: q)
+            if i == q.answer { correct += 1 }
         } label: {
             HStack {
                 Text(q.choices[i]).multilineTextAlignment(.leading)

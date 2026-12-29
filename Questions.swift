@@ -46,3 +46,18 @@ let bank: [Question] = [
     .init(.blanks, "____ the heavy rain, every flight departed on time.", "Choose the best connector.", ["Although", "Despite", "Because", "Even"], 1, "Despite takes a noun phrase. Although would require a clause here."),
     .init(.blanks, "The committee postponed the vote until it could ____ the evidence.", "Choose the best word.", ["evaluation", "evaluating", "evaluated", "evaluate"], 3, "A modal verb such as could takes the base form of the next verb.")
 ]
+
+struct PracticeScore {
+    private(set) var attempts = 0
+    private(set) var correct = 0
+    private(set) var missed: [Question] = []
+
+    mutating func record(_ choice: Int, for question: Question) {
+        attempts += 1
+        if choice == question.answer {
+            correct += 1
+        } else {
+            missed.append(question)
+        }
+    }
+}
