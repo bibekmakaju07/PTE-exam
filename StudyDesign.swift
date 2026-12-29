@@ -59,7 +59,11 @@ extension Journal {
 }
 
 struct StudyShell: View {
+    #if SCREENSHOT_CAPTURE && targetEnvironment(simulator)
+    @State private var tab = ["skills": 1, "training": 2, "review": 3, "empty-review": 3, "profile": 4][capturePage] ?? 0
+    #else
     @State private var tab = 0
+    #endif
     @EnvironmentObject var store: ProgressStore
     @AppStorage("introComplete") var complete = false
     @State private var intro = false
@@ -154,7 +158,11 @@ struct WeekStrip: View {
 struct ExamCard: View {
     @AppStorage("examDate") var stamp = 0.0
     @EnvironmentObject var store: ProgressStore
+    #if SCREENSHOT_CAPTURE && targetEnvironment(simulator)
+    @State private var editing = capturePage == "date"
+    #else
     @State private var editing = false
+    #endif
     @State private var draft = Date()
     var body: some View {
         let exam = Date(timeIntervalSince1970: stamp)

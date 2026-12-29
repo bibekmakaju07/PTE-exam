@@ -53,3 +53,41 @@ jobs:
           path: Tests.xcresult
           if-no-files-found: ignore
           retention-days: 7
+
+  screenshots:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select an installed iPhone
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json, os
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "devices.json")) as f:
+              devices = json.load(f)["devices"]
+          phones = [(tuple(map(int, runtime.split("iOS-")[-1].split("-"))), d["name"].endswith(" Pro"), d["udid"])
+                    for runtime, entries in devices.items() if ".iOS-" in runtime
+                    for d in entries if d["name"].startswith("iPhone")]
+          if not phones:
+              raise SystemExit("No iPhone simulator available")
+          print("DEVICE_ID=" + max(phones)[-1])
+          PY
+      - name: Build the screenshot configuration
+        run: |
+          xcodebuild build -project PTEPractice.xcodeproj -scheme PTEPractice \
+            -configuration Debug -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -derivedDataPath DerivedData 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SCREENSHOT_CAPTURE'
+      - name: Capture real simulator screens
+        run: bash Scripts/capture.sh
+      - name: Publish screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PTE-iPhone-screens
+          path: Screenshots/*.png
+          retention-days: 14
+          if-no-files-found: error
