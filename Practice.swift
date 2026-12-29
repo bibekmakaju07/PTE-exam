@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import CoreText
 
 final class ProgressStore: ObservableObject {
     @Published var log: Journal {
@@ -18,14 +19,20 @@ final class ProgressStore: ObservableObject {
 @main
 struct PracticeApp: App {
     @StateObject private var store = ProgressStore()
+    init() {
+        if let url = Bundle.main.url(forResource: "Anton-Regular", withExtension: "ttf") {
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+        UINavigationBar.appearance().largeTitleTextAttributes = [.font: UIFont(name: "Anton-Regular", size: 30) ?? UIFont.boldSystemFont(ofSize: 30)]
+        UICollectionView.appearance().backgroundColor = .clear
+    }
     var body: some Scene {
         WindowGroup {
-            TabView {
-                NavigationStack { Dashboard() }.tabItem { Label("Today", systemImage: "sun.max.fill") }
-                NavigationStack { LibraryView() }.tabItem { Label("Practice", systemImage: "square.grid.2x2.fill") }
-                NavigationStack { Review() }.tabItem { Label("Review", systemImage: "bookmark.fill") }
-                NavigationStack { Stats() }.tabItem { Label("Progress", systemImage: "chart.bar.fill") }
-            }.environmentObject(store).tint(.indigo)
+            #if SCREENSHOT_CAPTURE && targetEnvironment(simulator)
+            CaptureRoot().environmentObject(store)
+            #else
+            StudyShell().environmentObject(store)
+            #endif
         }
     }
 }
@@ -33,63 +40,13 @@ struct PracticeApp: App {
 extension Skill {
     var tint: Color {
         switch self {
-        case .speaking: return .indigo
-        case .writing: return .orange
-        case .reading: return .teal
-        case .listening: return .pink
+        case .speaking: return .sky
+        case .writing: return .lime
+        case .reading: return .lemon
+        case .listening: return .rose
         }
     }
     var items: [Exercise] { exercises.filter { $0.format.skill == self } }
-}
-
-struct Dashboard: View {
-    @EnvironmentObject var store: ProgressStore
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("DAILY GOAL").font(.caption.bold()).tracking(2)
-                        Text("\(store.log.today) of \(store.log.goal)").font(.largeTitle.bold())
-                        Text("exercises completed").font(.subheadline)
-                    }
-                    Spacer()
-                    ZStack {
-                        Circle().stroke(.white.opacity(0.2), lineWidth: 8)
-                        Circle().trim(from: 0, to: min(1, CGFloat(store.log.today) / CGFloat(store.log.goal)))
-                            .stroke(.mint, style: StrokeStyle(lineWidth: 8, lineCap: .round)).rotationEffect(.degrees(-90))
-                        Image(systemName: "bolt.fill").font(.title)
-                    }.frame(width: 76, height: 76)
-                }.padding(24).foregroundColor(.white)
-                    .background(LinearGradient(colors: [.indigo, Color(red: 0.09, green: 0.12, blue: 0.32)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
-                NavigationLink { MockIntro() } label: {
-                    HStack {
-                        Image(systemName: "timer").font(.title)
-                        VStack(alignment: .leading) {
-                            Text("Timed mini mock").font(.headline)
-                            Text("11 exercises • 40 minutes").font(.subheadline)
-                        }
-                        Spacer()
-                        Image(systemName: "arrow.right.circle.fill").font(.title)
-                    }.padding().background(.indigo.opacity(0.1), in: RoundedRectangle(cornerRadius: 18))
-                }
-                Text("Train a skill").font(.title2.bold())
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140))], spacing: 14) {
-                    ForEach(Skill.allCases) { skill in
-                        NavigationLink { LibraryView(skill: skill) } label: {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Image(systemName: skill.icon).foregroundColor(skill.tint).font(.title2)
-                                Text(skill.rawValue).font(.headline)
-                                Text("\(skill.items.count) exercises").font(.caption).foregroundColor(.secondary)
-                            }.frame(maxWidth: .infinity, alignment: .leading).padding()
-                                .background(skill.tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 18))
-                        }.buttonStyle(.plain)
-                    }
-                }
-                Text("Independent PTE Academic practice. Results reflect practice responses only.").font(.footnote).foregroundColor(.secondary)
-            }.padding()
-        }.navigationTitle("PTE Practice")
-    }
 }
 
 struct MockIntro: View {
@@ -100,8 +57,8 @@ struct MockIntro: View {
                 Text("Use headphones and allow microphone access for speaking. You can also speak aloud and self-review without recording.")
                 Text("This shortened practice round uses its own timing and is not a full exam simulation.")
             }
-            NavigationLink("Start timed practice") { Round(items: miniMock(), timed: true) }
-        }.navigationTitle("Mini mock")
+            NavigationLink("Start timed practice") { Round(items: miniMock(), timed: true) }.buttonStyle(ActionStyle())
+        }.forestList().navigationTitle("Mini mock")
     }
 }
 
@@ -115,17 +72,33 @@ struct LibraryView: View {
                     ForEach(Format.allCases.filter { $0.skill == section && (query.isEmpty || $0.rawValue.localizedCaseInsensitiveContains(query)) }, id: \.self) { format in
                         let set = section.items.filter { $0.format == format }
                         NavigationLink {
-                            List {
-                                NavigationLink("Practice all in random order") { Round(items: set.shuffled()) }
-                                Rows(items: set)
-                            }.navigationTitle(format.rawValue)
+                            ExerciseList(format: format, set: set)
                         } label: {
                             Label(format.rawValue, systemImage: section.icon)
                         }
                     }
                 }
             }
-        }.navigationTitle(skill?.rawValue ?? "Practice").searchable(text: $query, prompt: "Find a task type")
+        }.forestList().navigationTitle(skill?.rawValue ?? "Practice").searchable(text: $query, prompt: "Find a task type")
+    }
+}
+
+struct ExerciseList: View {
+    let format: Format
+    let set: [Exercise]
+    var body: some View {
+        List {
+            NavigationLink("Practice all in random order") { Round(items: set.shuffled()) }
+            ForEach(0..<4, id: \.self) { level in
+                let group = set.filter { $0.stage == level }
+                if !group.isEmpty {
+                    Section(stages[level]) {
+                        NavigationLink("Start level (\(group.count))") { Round(items: group.shuffled()) }
+                        Rows(items: group)
+                    }
+                }
+            }
+        }.forestList().navigationTitle(format.rawValue)
     }
 }
 
@@ -141,7 +114,7 @@ struct Rows: View {
                         .foregroundColor(.secondary).lineLimit(2)
                 }
             }.swipeActions {
-                Button(store.log.saved.contains(e.id) ? "Unsave" : "Save") { store.bookmark(e.id) }.tint(.indigo)
+                Button(store.log.saved.contains(e.id) ? "Unsave" : "Save") { store.bookmark(e.id) }.tint(.lime)
             }
         }
     }
@@ -149,7 +122,7 @@ struct Rows: View {
 
 struct Review: View {
     @EnvironmentObject var store: ProgressStore
-    @State private var saved = false
+    @State var saved = false
     var body: some View {
         let ids = saved ? store.log.saved : store.log.review
         let set = exercises.filter { ids.contains($0.id) }
@@ -164,14 +137,25 @@ struct Review: View {
                 NavigationLink("Practice all (\(set.count))") { Round(items: set) }
                 Rows(items: set)
             }
-        }.navigationTitle("Review")
+        }.forestList().navigationTitle("Review")
     }
 }
 
 struct Stats: View {
     @EnvironmentObject var store: ProgressStore
+    @AppStorage("displayName") var name = ""
     var body: some View {
         List {
+            Section {
+                HStack {
+                    Disc(symbol: "person.fill", color: .lilac)
+                    VStack(alignment: .leading) {
+                        TextField("Your name", text: $name).font(.custom("Anton-Regular", size: 22))
+                        Text("PTE Academic · Target 80–85").font(.caption)
+                    }
+                }
+                LabeledContent("Study streak", value: "\(store.log.streak(at: Date())) days")
+            }.listRowBackground(Color.panel)
             Section("All practice") {
                 LabeledContent("Exercises attempted", value: "\(store.log.history.count)")
                 LabeledContent("Automatic accuracy", value: Journal.accuracy(store.log.history))
@@ -198,7 +182,7 @@ struct Stats: View {
                     }
                 }
             }
-        }.navigationTitle("Progress")
+        }.forestList().navigationTitle("Profile")
     }
 }
 
@@ -281,10 +265,19 @@ struct Round: View {
     @Environment(\.dismiss) var dismiss
     @State var items: [Exercise]
     var timed = false
+    var studyDay: Int? = nil
+    #if SCREENSHOT_CAPTURE && targetEnvironment(simulator)
+    @State private var index = capturePage == "results" ? 11 : 0
+    #else
     @State private var index = 0
+    #endif
     @State private var results: [Attempt] = []
     @State private var deadline: Date?
+    #if SCREENSHOT_CAPTURE && targetEnvironment(simulator)
+    @State private var expired = capturePage == "timeout"
+    #else
     @State private var expired = false
+    #endif
 
     var body: some View {
         VStack(spacing: 10) {
@@ -304,6 +297,11 @@ struct Round: View {
                     let row = Attempt(exercise: item.id, skill: item.format.skill, passed: passed, manual: item.format.manual)
                     results.append(row)
                     store.log.history.append(row)
+                    if let day = studyDay, results.count == items.count {
+                        var days = store.log.completedDays ?? []
+                        days.insert(day)
+                        store.log.completedDays = days
+                    }
                 }, advance: { index += 1 }).id(index)
             } else {
                 List {
@@ -321,8 +319,16 @@ struct Round: View {
                 }
             }
         }
+        .background(Color.forest.ignoresSafeArea())
         .navigationTitle(timed ? "Mini mock" : "Practice").navigationBarTitleDisplayMode(.inline)
         .task {
+            #if SCREENSHOT_CAPTURE && targetEnvironment(simulator)
+            if capturePage == "results" || capturePage == "timeout" {
+                results = items.prefix(expired ? 5 : items.count).enumerated().map { i, item in
+                    Attempt(exercise: item.id, skill: item.format.skill, passed: i != 2, manual: item.format.manual)
+                }
+            }
+            #endif
             guard timed else { return }
             if deadline == nil { deadline = Date().addingTimeInterval(2400) }
             while !Task.isCancelled && index < items.count {
@@ -353,6 +359,7 @@ struct ExerciseScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     Label(e.format.rawValue, systemImage: e.format.skill.icon).font(.title2.bold()).foregroundColor(e.format.skill.tint)
+                    Text(stages[e.stage]).font(.caption.bold()).foregroundColor(.secondary)
                     Text(e.question?.prompt ?? e.format.instruction).font(.headline)
                     if e.format.plays {
                         Button { voice.listen(e.text, rate: store.log.rate) } label: {
@@ -370,7 +377,17 @@ struct ExerciseScreen: View {
             }
         }.buttonStyle(.bordered)
         .safeAreaInset(edge: .bottom) { controls.padding().background(.regularMaterial) }
-        .onAppear { shuffled = Array(e.parts.indices).shuffled() }
+        .onAppear {
+            shuffled = Array(e.parts.indices).shuffled()
+            #if SCREENSHOT_CAPTURE && targetEnvironment(simulator)
+            if capturePage == "feedback" || capturePage == "correct" {
+                selection = capturePage == "correct" ? e.question?.answer : ((e.question?.answer ?? 0) + 1) % 4
+                passed = capturePage == "correct"
+                revealed = true
+            }
+            if capturePage == "self-review" { revealed = true }
+            #endif
+        }
         .onDisappear { voice.clear() }
         .onChange(of: phase) { state in
             if state != .active && voice.recording { voice.stop() }
@@ -388,7 +405,7 @@ struct ExerciseScreen: View {
                         Text(q.choices[i]).multilineTextAlignment(.leading)
                         Spacer()
                     }.padding(.vertical, 6)
-                }.tint(revealed && i == q.answer ? Color.green : Color.indigo)
+                }.tint(revealed && i == q.answer ? Color.green : Color.lime)
             }
         } else if e.format == .order {
             ForEach(order + shuffled.filter { !order.contains($0) }, id: \.self) { i in
@@ -429,8 +446,11 @@ struct ExerciseScreen: View {
             if let q = e.question { Text("Answer: " + q.choices[q.answer]).bold() }
             if e.format == .order { Text(e.parts.joined(separator: " ")) }
             Text(e.guide)
+            if let i = e.topicNumber {
+                Link("Background · " + themes[i % 6], destination: URL(string: references[i % 6])!)
+            }
         }.padding().frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.indigo.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
+            .background(Color.lime.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
     }
 
     var incomplete: Bool {
@@ -448,11 +468,11 @@ struct ExerciseScreen: View {
 
     @ViewBuilder var controls: some View {
         if passed != nil {
-            Button("Continue", action: advance).buttonStyle(.borderedProminent)
+            Button("Continue", action: advance).buttonStyle(ActionStyle())
         } else if revealed {
             HStack {
                 Button("Needs practice") { finish(false) }
-                Button("Satisfied") { finish(true) }.buttonStyle(.borderedProminent)
+                Button("Satisfied") { finish(true) }.buttonStyle(ActionStyle())
             }
         } else {
             Button(e.format.manual ? "Show review guide" : "Check answer") {
@@ -461,7 +481,81 @@ struct ExerciseScreen: View {
                 if let q = e.question { finish(selection == q.answer) }
                 else if e.format == .order { finish(order == Array(e.parts.indices)) }
                 else if e.format == .dictation { finish(e.matches(response)) }
-            }.buttonStyle(.borderedProminent).disabled(incomplete)
+            }.buttonStyle(ActionStyle()).disabled(incomplete)
         }
     }
 }
+
+#if SCREENSHOT_CAPTURE && targetEnvironment(simulator)
+// Only enabled in the dedicated simulator workflow. Each launch renders a real app view.
+let capturePage = ProcessInfo.processInfo.environment["PTE_PAGE"] ?? "home"
+
+struct CaptureRoot: View {
+    @EnvironmentObject var store: ProgressStore
+    @State private var ready = false
+    @State private var showPage = false
+    var body: some View {
+        Group {
+            if ready {
+                page.onAppear {
+                    let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                        .appendingPathComponent("ready-" + capturePage)
+                    try? Data().write(to: url)
+                }
+            } else { ProgressView() }
+        }.preferredColorScheme(.dark).tint(.lime).onAppear {
+            let defaults = UserDefaults.standard
+            defaults.set(true, forKey: "introComplete")
+            defaults.set("Alex", forKey: "displayName")
+            defaults.set(Date().addingTimeInterval(18 * 86400).timeIntervalSince1970, forKey: "examDate")
+            var log = Journal()
+            if capturePage != "welcome" && capturePage != "empty-review" {
+                log.completedDays = Set(1...7)
+                for i in 0..<48 {
+                    let item = exercises[i]
+                    var row = Attempt(exercise: item.id, skill: item.format.skill, passed: i % 5 != 0, manual: item.format.manual)
+                    row.date = Calendar.current.date(byAdding: .day, value: i / 6 - 7, to: Date()) ?? Date()
+                    log.history.append(row)
+                    if i % 7 == 0 { log.saved.insert(item.id) }
+                }
+            }
+            store.log = log
+            ready = true
+        }
+    }
+
+    @ViewBuilder var page: some View {
+        switch capturePage {
+        case "welcome": Welcome(done: {})
+        case "home", "skills", "training", "review", "profile", "date", "empty-review": StudyShell()
+        default:
+            NavigationStack {
+                Color.forest.onAppear { showPage = true }.navigationDestination(isPresented: $showPage) { destination }
+                    .navigationTitle("Home").navigationBarTitleDisplayMode(.inline)
+            }
+        }
+    }
+
+    @ViewBuilder var destination: some View {
+        switch capturePage {
+        case "library": LibraryView()
+        case "plan": PlanView()
+        case "day": DayView(day: StudyDay(id: 8))
+        case "checkpoint": DayView(day: StudyDay(id: 14))
+        case "mock": MockIntro()
+        case "saved": Review(saved: true)
+        case "results", "timeout", "timed": Round(items: miniMock(), timed: true)
+        case "feedback", "correct": Round(items: [exercises[12]])
+        case "self-review": Round(items: [exercises.first { $0.format == .read }!])
+        default:
+            if let skill = Skill.allCases.first(where: { $0.rawValue.lowercased() == capturePage }) {
+                LibraryView(skill: skill)
+            } else if let format = Format.allCases.first(where: { capturePage.hasSuffix("-" + String(describing: $0)) }) {
+                let set = exercises.filter { $0.format == format }
+                if capturePage.hasPrefix("list-") { ExerciseList(format: format, set: set) }
+                else { Round(items: set) }
+            }
+        }
+    }
+}
+#endif

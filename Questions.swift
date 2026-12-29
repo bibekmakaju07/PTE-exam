@@ -112,7 +112,7 @@ struct Exercise: Identifiable {
 let exercises: [Exercise] = bank.enumerated().map { index, q in
     let f: Format = q.kind == .reading ? .passage : q.kind == .listening ? .audio : .blank
     return Exercise(id: "sample-\(index)", format: f, text: q.passage, guide: q.explanation, question: q)
-} + extraExercises
+} + extraExercises + topics.flatMap(\.items)
 
 struct Attempt: Codable, Identifiable {
     var id = UUID()
@@ -124,6 +124,7 @@ struct Attempt: Codable, Identifiable {
 }
 
 struct Journal: Codable {
+    var completedDays: Set<Int>? = nil
     var history: [Attempt] = []
     var saved: Set<String> = []
     var goal = 10
