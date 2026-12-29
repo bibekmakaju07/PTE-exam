@@ -1,7 +1,7 @@
 name: iOS build and test
 on:
   push:
-    branches: [main, ci/ios-simulator]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.head_ref || github.ref_name }}
+  group: ios-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

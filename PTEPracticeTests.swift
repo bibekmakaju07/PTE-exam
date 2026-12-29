@@ -19,25 +19,40 @@ final class PTEPracticeTests: XCTestCase {
         }
     }
 
-    func testPerfectRoundHasNoRetries() {
-        var score = PracticeScore()
-        for question in bank { score.record(question.answer, for: question) }
-        XCTAssertEqual(score.correct, bank.count)
-        XCTAssertTrue(score.missed.isEmpty)
+    func testCatalog() {
+        XCTAssertEqual(Set(exercises.map(\.id)).count, exercises.count)
+        XCTAssertEqual(exercises.filter { $0.question != nil }.count, bank.count)
+        for item in exercises {
+            XCTAssertFalse(item.text.isEmpty)
+            XCTAssertFalse(item.guide.isEmpty)
+            if item.format == .order { XCTAssertEqual(item.parts.count, 4) }
+        }
     }
 
-    func testOnlyIncorrectAnswersAreRetried() throws {
-        let first = try XCTUnwrap(bank.first)
-        let last = try XCTUnwrap(bank.last)
-        var score = PracticeScore()
-        score.record(first.answer, for: first)
-        score.record((last.answer + 1) % 4, for: last)
-        XCTAssertEqual(score.attempts, 2)
-        XCTAssertEqual(score.correct, 1)
-        XCTAssertEqual(score.missed.map(\.passage), [last.passage])
-        var retry = PracticeScore()
-        for question in score.missed { retry.record(question.answer, for: question) }
-        XCTAssertEqual(retry.correct, 1)
-        XCTAssertTrue(retry.missed.isEmpty)
+    func testMiniMock() {
+        let mock = miniMock()
+        XCTAssertEqual(mock.map(\.format), Format.allCases)
+        XCTAssertEqual(Set(mock.map { $0.format.skill }), Set(Skill.allCases))
+    }
+
+    func testDictation() throws {
+        let e = try XCTUnwrap(exercises.first { $0.format == .dictation })
+        XCTAssertTrue(e.matches(e.text.uppercased() + " !"))
+        XCTAssertFalse(e.matches(e.text + " extra"))
+        XCTAssertFalse(e.matches(""))
+    }
+
+    func testReviewAndAccuracy() throws {
+        var journal = Journal()
+        journal.history.append(Attempt(exercise: "a", skill: .reading, passed: false, manual: false))
+        XCTAssertTrue(journal.review.contains("a"))
+        journal.history.append(Attempt(exercise: "a", skill: .reading, passed: true, manual: false))
+        journal.history.append(Attempt(exercise: "b", skill: .writing, passed: false, manual: true))
+        XCTAssertEqual(journal.review, Set(["b"]))
+        XCTAssertEqual(Journal.accuracy(journal.history), "50%")
+        journal.saved.insert("a")
+        let restored = try JSONDecoder().decode(Journal.self, from: JSONEncoder().encode(journal))
+        XCTAssertEqual(restored.saved, journal.saved)
+        XCTAssertEqual(restored.history.count, 3)
     }
 }
